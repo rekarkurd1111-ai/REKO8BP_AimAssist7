@@ -93,15 +93,17 @@ class AimOverlayService : Service() {
                     try {
                         frames++
 
-                        // Detect every third frame to reduce CPU load.
+                        val frameWidth = image.width
+                        val frameHeight = image.height
+
                         if (frames % 3 == 0) {
                             val found = BallDetector.detect(image)
 
                             guide?.post {
                                 guide?.setDetection(
                                     found,
-                                    image.width,
-                                    image.height
+                                    frameWidth,
+                                    frameHeight
                                 )
                             }
                         }
@@ -110,8 +112,12 @@ class AimOverlayService : Service() {
                             guide?.setFrames(frames)
                         }
 
-                    } catch (_: Exception) {
-                        // Keep capture running if a frame fails.
+                    } catch (e: Exception) {
+                        android.util.Log.e(
+                            "REKO8BP",
+                            "Detection error",
+                            e
+                        )
                     } finally {
                         image.close()
                     }
