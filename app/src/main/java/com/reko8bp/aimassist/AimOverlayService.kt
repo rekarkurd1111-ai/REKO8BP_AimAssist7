@@ -32,13 +32,22 @@ class AimOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != "START_CAPTURE") return START_NOT_STICKY
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        if (intent?.action != "START_CAPTURE") {
+            return START_NOT_STICKY
+        }
 
         try {
             createNotification()
 
-            val code = intent.getIntExtra("resultCode", Activity.RESULT_CANCELED)
+            val code = intent.getIntExtra(
+                "resultCode",
+                Activity.RESULT_CANCELED
+            )
 
             @Suppress("DEPRECATION")
             val data = if (Build.VERSION.SDK_INT >= 33) {
@@ -63,25 +72,57 @@ class AimOverlayService : Service() {
             val height = metrics.heightPixels
             val density = metrics.densityDpi
 
-            thread = HandlerThread("ScreenCapture").also { it.start() }
+            thread = HandlerThread("ScreenCapture").also {
+                it.start()
+            }
+
             val handler = Handler(thread!!.looper)
 
             reader = ImageReader.newInstance(
-                width, height, PixelFormat.RGBA_8888, 2
+                width,
+                height,
+                PixelFormat.RGBA_8888,
+                2
             )
 
             reader!!.setOnImageAvailableListener({ source ->
+
                 val image = source.acquireLatestImage()
+
                 if (image != null) {
-                    frames++
-                    guide?.post {
-                        guide?.setFrames(frames)
+                    try {
+                        frames++
+
+                        // Detect every third frame to reduce CPU load.
+                        if (frames % 3 == 0) {
+                            val found = BallDetector.detect(image)
+
+                            guide?.post {
+                                guide?.setDetection(
+                                    found,
+                                    image.width,
+                                    image.height
+                                )
+                            }
+                        }
+
+                        guide?.post {
+                            guide?.setFrames(frames)
+                        }
+
+                    } catch (_: Exception) {
+                        // Keep capture running if a frame fails.
+                    } finally {
+                        image.close()
                     }
-                    image.close()
                 }
+
             }, handler)
 
-            projection!!.registerCallback(callback, Handler(mainLooper))
+            projection!!.registerCallback(
+                callback,
+                Handler(mainLooper)
+            )
 
             display = projection!!.createVirtualDisplay(
                 "REKO8BP-Capture",
@@ -97,7 +138,11 @@ class AimOverlayService : Service() {
             showOverlay()
 
         } catch (e: Exception) {
-            Toast.makeText(this, "Capture error: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Capture error: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
             stopSelf()
         }
 
@@ -113,13 +158,14 @@ class AimOverlayService : Service() {
                 "REKO8BP Screen Capture",
                 NotificationManager.IMPORTANCE_LOW
             )
+
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
 
         val notification = Notification.Builder(this, channelId)
             .setContentTitle("REKO8BP AimAssist")
-            .setContentText("Screen capture is running")
+            .setContentText("Ball detection is running")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
 
@@ -140,7 +186,7 @@ class AimOverlayService : Service() {
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
@@ -176,23 +222,77 @@ class AimOverlayService : Service() {
 
     private inner class GuideView : View(this@AimOverlayService) {
 
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.GREEN
-            textSize = 38f
+            textSize = 34f
             isFakeBoldText = true
         }
 
+        private val ballPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+
         private var count = 0
+        private var balls: List<DetectedBall> = emptyList()
+        private var sourceWidth = 1
+        private var sourceHeight = 1
 
         fun setFrames(value: Int) {
             count = value
             invalidate()
         }
 
+        fun setDetection(
+            found: List<DetectedBall>,
+            width: Int,
+            height: Int
+        ) {
+            balls = found
+            sourceWidth = width.coerceAtLeast(1)
+            sourceHeight = height.coerceAtLeast(1)
+            invalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            canvas.drawText("REKO8BP - CAPTURE ACTIVE", 25f, 55f, paint)
-            canvas.drawText("Frames: $count", 25f, 105f, paint)
+
+            canvas.drawText(
+                "REKO8BP - DETECTION ACTIVE",
+                25f,
+                45f,
+                textPaint
+            )
+
+            canvas.drawText(
+                "Frames: $count   Balls: ${balls.size}",
+                25f,
+                90f,
+                textPaint
+            )
+
+            val scaleX = width.toFloat() / sourceWidth
+            val scaleY = height.toFloat() / sourceHeight
+
+            for (ball in balls) {
+                ballPaint.color = if (ball.isCue) {
+                    Color.CYAN
+                } else {
+                    Color.RED
+                }
+
+                val x = ball.x * scaleX
+                val y = ball.y * scaleY
+                val radius = ball.radius *
+                    (scaleX + scaleY) * 0.5f
+
+                canvas.drawCircle(
+                    x,
+                    y,
+                    radius.coerceAtLeast(8f),
+                    ballPaint
+                )
+            }
         }
     }
 }
