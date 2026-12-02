@@ -24,6 +24,8 @@ class AimOverlayService : Service() {
     private var thread: HandlerThread? = null
     private var frames = 0
 
+    private val ballTracker = BallTracker()
+
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() {
             stopSelf()
@@ -97,7 +99,8 @@ class AimOverlayService : Service() {
                         val frameHeight = image.height
 
                         if (frames % 3 == 0) {
-                            val found = BallDetector.detect(image)
+                            val detected = BallDetector.detect(image)
+                            val found = ballTracker.update(detected)
 
                             guide?.post {
                                 guide?.setDetection(
@@ -215,6 +218,7 @@ class AimOverlayService : Service() {
         projection?.stop()
 
         thread?.quitSafely()
+        ballTracker.reset()
 
         guide = null
         projection = null
