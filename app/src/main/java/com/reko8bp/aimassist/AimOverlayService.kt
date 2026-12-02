@@ -13,6 +13,12 @@ import android.view.WindowManager
 
 class AimOverlayService : Service() {
 
+    companion object {
+        @Volatile
+        var running = false
+            private set
+    }
+
     private lateinit var windowManager: WindowManager
     private var guideView: GuideView? = null
 
@@ -22,7 +28,6 @@ class AimOverlayService : Service() {
         super.onCreate()
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
         guideView = GuideView()
 
         val params = WindowManager.LayoutParams(
@@ -37,6 +42,7 @@ class AimOverlayService : Service() {
 
         params.gravity = Gravity.TOP or Gravity.START
         windowManager.addView(guideView, params)
+        running = true
     }
 
     override fun onDestroy() {
@@ -45,21 +51,21 @@ class AimOverlayService : Service() {
                 windowManager.removeView(it)
             }
         }
+
         guideView = null
+        running = false
         super.onDestroy()
     }
 
-    private class GuideView : View(this@AimOverlayService) {
+    private inner class GuideView : View(this@AimOverlayService) {
 
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.GREEN
             strokeWidth = 5f
-            style = Paint.Style.STROKE
         }
 
         private val ballPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.YELLOW
-            style = Paint.Style.FILL
         }
 
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
