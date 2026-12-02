@@ -2,47 +2,90 @@ package com.reko8bp.aimassist
 
 import android.app.Service
 import android.content.Intent
-import android.graphics.*
-import android.os.IBinder
-import android.view.*
-import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.os.IBinder
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 
 class AimOverlayService : Service() {
-    private var windowManager: WindowManager? = null
-    private var badgeView: StatusView? = null
+
+    private lateinit var windowManager: WindowManager
+    private var guideView: GuideView? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onCreate() {
-        super.onCreate(); running = true
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        badgeView = StatusView(this)
-        val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        super.onCreate()
+
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+
+        guideView = GuideView()
+
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 70 }
-        windowManager?.addView(badgeView, params)
+        )
+
+        params.gravity = Gravity.TOP or Gravity.START
+        windowManager.addView(guideView, params)
     }
+
     override fun onDestroy() {
-        running = false
-        badgeView?.let { windowManager?.removeView(it) }; badgeView = null
+        guideView?.let {
+            if (it.isAttachedToWindow) {
+                windowManager.removeView(it)
+            }
+        }
+        guideView = null
         super.onDestroy()
     }
-    override fun onBind(intent: Intent?): IBinder? = null
-    companion object { @Volatile var running: Boolean = false }
 
-    private class StatusView(context: Context) : View(context) {
-        private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 12, 28, 48); style = Paint.Style.FILL }
-        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0, 225, 135); strokeWidth = 3f; style = Paint.Style.STROKE }
-        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 30f; typeface = Typeface.DEFAULT_BOLD }
+    private class GuideView : View(this@AimOverlayService) {
+
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GREEN
+            strokeWidth = 5f
+            style = Paint.Style.STROKE
+        }
+
+        private val ballPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.YELLOW
+            style = Paint.Style.FILL
+        }
+
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 32f
+            isFakeBoldText = true
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val r = RectF(4f, 4f, width - 4f, height - 4f)
-            canvas.drawRoundRect(r, 22f, 22f, bg); canvas.drawRoundRect(r, 22f, 22f, stroke)
-            canvas.drawText("REKO8BP  •  READY", 22f, 43f, label)
-        }
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            setMeasuredDimension((240 * resources.displayMetrics.density).toInt(), (58 * resources.displayMetrics.density).toInt())
+
+            val x1 = width * 0.25f
+            val y1 = height * 0.55f
+            val x2 = width * 0.72f
+            val y2 = height * 0.35f
+
+            canvas.drawLine(x1, y1, x2, y2, linePaint)
+            canvas.drawCircle(x1, y1, 13f, ballPaint)
+            canvas.drawCircle(x2, y2, 13f, ballPaint)
+
+            canvas.drawText(
+                "REKO8BP - DEMO GUIDE",
+                30f,
+                70f,
+                textPaint
+            )
         }
     }
 }
